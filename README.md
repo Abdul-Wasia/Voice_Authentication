@@ -1,223 +1,85 @@
+# Voice Authentication
 
-# Voice-Based Authentication System
+I built this app for my seventh-semester Signals & Systems lab to see how much background noise can change a voice match. If I enroll in a quiet room, what happens when I try to sign in somewhere louder?
 
-> **Semester Project — Signals & Systems (S&S) Laboratory**
-> **B.E. Computer Science & Engineering — VII Semester**
-> **Course Instructor: Sir Engr. Asif Ali**
+The app runs locally in Streamlit. You enter your user ID and password, then record a short sample. The app compares it with the voice profile saved for that ID.
 
-[Read the 12-page laboratory report](docs/Voice-Authentication-Report.pdf) with application screenshots and a synthetic noise experiment. Reproduce the measurements with `python -m scripts.noise_probe` from the project root in the active environment.
+[Read the lab report (PDF)](docs/Voice-Authentication-Report.pdf) · [Run the app](#run-the-app) · [Noise experiment](#noise-experiment)
 
-## From a voice signal to a verified speaker
+<img src="docs/sign-in.png" alt="Voice Auth sign-in screen with user ID and password fields and a Continue to voice button" width="640">
 
-This project explores how ideas from Signals & Systems can be used in a practical
-speaker-verification application. A microphone captures a voice signal; audio
-preprocessing and feature extraction prepare it for comparison; and the system
-checks whether the speaker matches an enrolled voice profile.
+## Run the app
 
-The application is a local, CPU-capable Streamlit app with separate User and
-Admin portals. Users authenticate with **a password and their voice**. The
-project is an academic prototype, not a production biometric service.
-
-## Project objective
-
-Build a voice-authentication workflow that demonstrates the journey from
-recorded audio to a speaker-verification decision, while considering background
-noise and other conditions that can affect a recording.
-
-| Signals & Systems concept                    | Where it appears in this project                                                             |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Signal acquisition                           | Microphone recording as digital audio (`audio/recorder.py`)                                |
-| Sampling and resampling                      | Audio is standardized to the model's sample rate (`audio/preprocessing.py`)                |
-| Mono conversion                              | Multi-channel recordings are combined for processing (`audio/preprocessing.py`)            |
-| Silence trimming and amplitude normalization | Input preparation before feature extraction (`audio/preprocessing.py`)                     |
-| Time-frequency and cepstral features         | MFCC extraction and statistical pooling (`models/feature_extraction.py`)                   |
-| Noise reduction                              | Conservative spectral noise reduction (`audio/noise_reduction.py`)                         |
-| Similarity and classification                | Cosine comparison, SVM fallback, and speaker embeddings (`models/speaker_verification.py`) |
-| Decision threshold                           | The saved system-wide threshold determines whether a login voice score passes                                 |
-
-## Signal-processing and authentication flow
-
-```text
-Microphone recording
-        │
-        ▼
-Mono conversion, resampling, silence trimming, normalization
-        │
-        ▼
-Conservative noise reduction
-        │
-        ▼
-MFCC features or speaker embedding
-        │
-        ▼
-Compare with enrolled voice reference
-        │
-        ▼
-Saved login threshold → voice match / no match
-        │
-        ▼
-Password check + voice check → authentication result
-```
-
-### Cross-sensitivity considerations
-
-In this project, cross-sensitivity means that conditions other than speaker
-identity—such as background noise, silence, recording level, microphone, or
-room acoustics—can affect the captured signal and its verification score.
-Preprocessing and conservative noise reduction aim to lessen some of these
-effects while retaining speaker information. They cannot remove every
-environmental influence, and results may vary across microphones and rooms.
-
-Newly enrolled profiles use a conservative noise-reduction strength. Existing
-profiles retain the setting used when their reference was created, so login
-processing remains compatible with enrollment; re-enroll to adopt the newer
-setting. The default quality check requires at least one second of detected speech and a spectral-flatness estimate of at least 5 dB. This heuristic cannot guarantee clean speech or measure the true signal-to-noise ratio.
-
-## Verification models
-
-- **Resemblyzer** and **ECAPA-TDNN** provide pretrained speaker embeddings when
-  their weights are available.
-- **MFCC + cosine** and **MFCC + SVM** are available as fallback approaches.
-- An administrator can set the default model for new accounts in **Models &
-  Performance**. Only available models can be selected.
-- New accounts are enrolled with the saved model. At login, an available
-  Resemblyzer/ECAPA embedding is preferred over raw MFCC, because raw MFCC is
-  not discriminative enough to safely separate speakers.
-- **Models & Performance** compares recorded voice-verification success rates
-  by model and can export the aggregate results as CSV. These rates are not
-  accuracy measurements because login history has no independent ground-truth
-  speaker labels.
-- The default minimum voice match score is **80%**. Administrators can change it in
-  **Admin Dashboard → Voice match policy → Save threshold**. The saved minimum applies
-  to all models on the next voice check, including for already enrolled users.
-  When a score is available, the login screen shows it alongside the required threshold.
-  Raw MFCC is a weaker speaker representation and is not equivalent to a
-  dedicated speaker embedding.
-
-ECAPA-TDNN may require a one-time model-weights download. The app reports model
-availability rather than silently claiming that an unavailable model was used.
-
-## Features
-
-- Separate User and Admin portals with role-based access checks.
-- User login requires both the password and a matching voice when a password
-  has been set.
-- Voice enrollment and re-enrollment with multiple samples.
-- Login-attempt history and administrative user management.
-- Salted bcrypt password hashes and server-side sessions (login attempts are
-  recorded without cooldowns or lockouts so users can retry freely).
-- Local SQLite storage by default.
-
-## Requirements
-
-- Windows 10/11 is the primary development environment; Python 3.10+ is
-  recommended.
-- A working microphone is needed for live recording.
-- Install the Python dependencies listed in `requirements.txt`.
-
-## Run the project on Windows
-
-Open PowerShell in the folder containing `app.py`.
-
-Create the project virtual environment if you do not already have one. The
-`python app.py` launcher automatically uses this environment when it exists:
+I used Python 3.11 on Windows. Open PowerShell in the folder containing [app.py](app.py) and run these commands the first time.
 
 ```powershell
 python -m venv .venv
-```
-
-Install dependencies and start the application:
-
-```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe app.py
 ```
 
-Open the local Streamlit URL printed in the terminal, usually
-`http://localhost:8501`.
+Open the address printed in the terminal, usually [localhost:8501](http://localhost:8501). On later runs, just use `python app.py`. The launcher picks up the local virtual environment.
 
-To pass Streamlit options directly (for example, to select a different port):
+**Use the microphone on the computer running Streamlit.** If you open the page on a phone, the recorder still listens to the computer's microphone.
+
+1. Select **Create account**, enter your name and choose a password.
+2. Save the user ID shown on the next screen. Record four to six samples in a quiet room and finish creating the account.
+3. Select **Sign in**, enter your ID and password, then record a fresh sample. Keep roughly the same distance from the microphone as you did during enrollment.
+
+## Noise experiment
+
+To isolate the effect of noise, I used the same three-second synthetic signal in every trial. I added progressively louder noise, processed each recording and compared its MFCC features with the clean reference.
+
+| Input signal-to-noise ratio | Cosine similarity | Meets the default 0.80 cutoff? |
+| --- | ---: | :---: |
+| Clean reference | 1.0000 | Yes |
+| 30 dB | 0.9987 | Yes |
+| 20 dB | 0.9895 | Yes |
+| 10 dB | 0.7749 | No |
+| 0 dB | −0.1568 | No |
+
+The **10 dB** trial was the interesting one. It passed the recording quality check, yet its similarity fell below the login cutoff. The quality check estimates noise from how evenly power spreads across frequencies. The comparison measures how closely the processed features resemble the reference. A recording can pass one check and fail the other.
+
+You can reproduce the table without a microphone.
 
 ```powershell
-.\.venv\Scripts\python.exe -m streamlit run app.py --server.port 8502
+.\.venv\Scripts\python.exe -m scripts.noise_probe
 ```
 
-### Create the first administrator
+The [experiment script](scripts/noise_probe.py) uses a fixed random seed. These results describe one generated signal. Measuring how often the app accepts the wrong person or rejects the right one would require labeled recordings from multiple speakers.
 
-There is no default administrator account. Create one from a second terminal:
+## How the voice check works
+
+The [preprocessor](audio/preprocessing.py) converts audio to mono, resamples it when needed and trims silence. By default, it looks for at least one second of detected speech and an estimated signal-to-noise ratio of 5 dB or higher. It then scales the waveform before noise reduction.
+
+The [MFCC extractor](models/feature_extraction.py) calculates 20 mel-frequency cepstral coefficients per frame. Taking the mean and standard deviation of each coefficient gives 40 numbers for the whole clip. The app can compare these vectors using cosine similarity or a support vector machine.
+
+The [login code](authentication/login.py) prefers a compatible Resemblyzer or ECAPA-TDNN speaker embedding when available. ECAPA-TDNN may need to download model weights on first use. Login also reuses the noise-reduction setting saved at enrollment. Use **Re-enroll Voice** to rebuild an older profile with the current setting.
+
+## Administrator setup
+
+There is no default admin account. Open a second PowerShell window in the project folder and follow the prompts.
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\create_admin.py
 ```
 
-The script prompts for credentials. For non-interactive setup, set the
-environment variables first:
+- **Dashboard** lets you change the minimum match score. The default is 80%. A saved change applies to every user and model on the next voice check.
+- **Models & Performance** lets you choose an available model for new accounts and export login summaries as CSV. The success rate tells you how many attempts passed. The logs alone cannot tell you who actually spoke.
+
+The app uses SQLite by default. Set `VOICE_AUTH_DB` to choose another database path. For unattended admin setup, the [setup script](scripts/create_admin.py) reads `VOICE_AUTH_ADMIN_ID` and `VOICE_AUTH_ADMIN_PASSWORD`.
+
+## Tests and limitations
+
+Run the [test suite](tests/) from the project root.
 
 ```powershell
-$env:VOICE_AUTH_ADMIN_ID="admin"
-$env:VOICE_AUTH_ADMIN_PASSWORD="choose-a-strong-password"
-.\.venv\Scripts\python.exe scripts\create_admin.py
+.\.venv\Scripts\python.exe -m pytest tests -q
 ```
 
-You can set `VOICE_AUTH_DB` to use a different database path.
+The tests cover audio processing, model behavior, account registration, login and storage. The app has no liveness check, so a replayed recording could pass the voice step. Keep its use to lab demonstrations.
 
-## User flow
+---
 
-The recorder uses the microphone attached to the computer running Streamlit.
-
-1. Select **Create account** and enter a name and password.
-2. Enroll a voice profile using multiple recordings in a reasonably quiet
-   environment.
-3. Sign in with the assigned User ID, password, and a new voice recording.
-4. Re-enroll if the voice profile needs updating or you want to use the current
-   noise-reduction setting.
-
-Speak naturally and use a similar microphone distance during enrollment and
-login. Avoid clipping and strong background noise where possible.
-
-## Project structure
-
-```text
-Voice_Authtication/
-├── app.py                     # Streamlit entry point and navigation
-├── audio/                     # Recording, preprocessing, noise reduction
-├── authentication/            # Registration, login, passwords, sessions
-├── database/                  # SQLite schema and migrations
-├── evaluation/                # Evaluation helpers and metrics
-├── models/                    # MFCC extraction and speaker verification
-├── portals/                   # User and Admin pages
-├── ui/                        # Shared interface components and guards
-├── scripts/create_admin.py    # Initial administrator setup
-├── tests/                     # Automated tests
-└── requirements.txt           # Python dependencies
-```
-
-## Testing
-
-Run the test suite from the project folder:
-
-```powershell
-python -m pytest tests -q
-```
-
-Tests cover audio preprocessing, feature extraction, model behavior,
-registration and login, database operations, passwords, and security controls.
-The evaluation helpers include synthetic data; synthetic results are useful
-for demonstrations and regression checks, but do not establish real-world
-speaker-verification accuracy.
-
-## Limitations
-
-- This is a lightweight academic prototype, not a production biometric system.
-- No liveness detection, anti-spoofing, or replay protection is implemented.
-- Microphone, room, speaking style, and background noise can affect results.
-- Synthetic evaluation is not a substitute for testing with diverse, consented
-  recordings in the intended environment.
-- ECAPA-TDNN availability depends on its model weights being accessible.
-
-## Acknowledgment
-
-This project was developed for the **Signals & Systems Laboratory** in the
-**B.E. Computer Science & Engineering — VII Semester** course under the guidance
-of **Sir Engr. Asif Ali**. It brings signal-processing concepts into a working
-voice-authentication demonstration.
+**Signals & Systems Laboratory** · B.E. Computer Science & Engineering, Semester VII<br>
+Course instructor — Sir Engr. Asif Ali
