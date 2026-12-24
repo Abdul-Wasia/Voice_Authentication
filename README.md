@@ -5,6 +5,8 @@
 > **B.E. Computer Science & Engineering — VII Semester**
 > **Course Instructor: Sir Engr. Asif Ali**
 
+[Read the 12-page laboratory report](docs/Voice-Authentication-Report.pdf) with application screenshots and a synthetic noise experiment. Reproduce the measurements with `python -m scripts.noise_probe` from the project root in the active environment.
+
 ## From a voice signal to a verified speaker
 
 This project explores how ideas from Signals & Systems can be used in a practical
