@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Iterable, List
+from typing import Any, Iterable, List
 
 import numpy as np
 
@@ -81,3 +81,25 @@ def compute_metrics(y_true: Iterable[int], y_pred: Iterable[int], scores: Iterab
         "frr": frr_score(y_true, y_pred),
         "eer": equal_error_rate(scores if scores is not None else [0.0] * len(list(y_true)), list(y_true)) if scores is not None else 0.0,
     }
+
+
+def summarize_auth_history(records: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Aggregate recorded voice-verification outcomes by model."""
+    grouped: dict[str, dict[str, int]] = {}
+    for record in records:
+        model = str(record.get("model_name") or "Unknown").strip() or "Unknown"
+        summary = grouped.setdefault(model, {"attempts": 0, "successful": 0})
+        summary["attempts"] += 1
+        if str(record.get("result", "")).upper() == "SUCCESS":
+            summary["successful"] += 1
+
+    return [
+        {
+            "model": model,
+            "attempts": summary["attempts"],
+            "successful": summary["successful"],
+            "failed": summary["attempts"] - summary["successful"],
+            "success_rate_percent": round(100.0 * summary["successful"] / summary["attempts"], 2),
+        }
+        for model, summary in sorted(grouped.items())
+    ]

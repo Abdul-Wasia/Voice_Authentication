@@ -24,14 +24,11 @@ hero("Re-enroll your voice", "Record fresh samples to update your voice profile.
 RE_KEY = "reenroll_voice"
 samples = st.session_state.setdefault("reenroll_samples", [])
 sample_count = st.session_state.setdefault("reenroll_count", 4)
-duration = st.session_state.setdefault("reenroll_duration", 6.0)
 
-cols = st.columns(3)
+cols = st.columns(2)
 sample_count = cols[0].selectbox("Samples (4–6)", [4, 5, 6], index=[4, 5, 6].index(sample_count))
-duration = cols[1].selectbox("Seconds each (5–8)", [5.0, 6.0, 7.0, 8.0], index=[5.0, 6.0, 7.0, 8.0].index(duration))
-cols[2].metric("Recorded", f"{len(samples)} / {sample_count}")
+cols[1].metric("Recorded", f"{len(samples)} / {sample_count}")
 st.session_state.reenroll_count = sample_count
-st.session_state.reenroll_duration = duration
 
 recorder_ui.device_selector(key="reenroll_device")
 
@@ -50,7 +47,7 @@ if len(samples) >= sample_count:
                 RegistrationManager(db_manager=db).update_voice_profile(
                     user_id=user_id,
                     sample_count=len(samples),
-                    duration=float(duration),
+                    duration=recorder_ui.ENROLLMENT_DURATION,
                     recording_factory=lambda idx, _d: (samples[idx - 1], 16000),
                 )
             st.session_state.reenroll_samples = []
@@ -62,7 +59,7 @@ if len(samples) >= sample_count:
 
 index = len(samples) + 1
 st.markdown(f"**Recording sample {index} of {sample_count}**")
-captured = recorder_ui.recorder_widget(RE_KEY, float(duration))
+captured = recorder_ui.recorder_widget(RE_KEY, recorder_ui.ENROLLMENT_DURATION)
 if captured is not None and getattr(captured, "size", 0) > 0:
     if st.button("Save this sample", type="primary", use_container_width=True):
         samples.append(captured)

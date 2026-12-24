@@ -9,6 +9,7 @@ from audio.recorder import AudioRecorder
 from ui.waveform import level_figure, waveform_figure
 
 TARGET_SR = 16000
+ENROLLMENT_DURATION = 6.0
 
 
 def get_recorder() -> AudioRecorder:
@@ -41,6 +42,10 @@ def device_selector(key: str = "device_selector") -> str | None:
 
 
 def clear_capture(key: str) -> None:
+    recorder = st.session_state.get("va_recorder")
+    if recorder is not None and st.session_state.get(f"va_recording_{key}"):
+        recorder.stop_stream()
+        recorder.clear_buffer()
     st.session_state[f"va_capture_{key}"] = None
     st.session_state[f"va_recording_{key}"] = False
 
@@ -60,7 +65,7 @@ def _live_strip(key: str, target_seconds: float) -> None:
     window = buffer[-int(4 * TARGET_SR):] if buffer.size else buffer
     st.pyplot(waveform_figure(window), use_container_width=True)
     elapsed = recorder.get_elapsed()
-    st.progress(min(elapsed / target_seconds, 1.0), text=f"{elapsed:0.1f}s / {target_seconds:0.0f}s")
+    st.progress(min(elapsed / target_seconds, 1.0), text="Recording your voice…")
     st.pyplot(level_figure(recorder.get_live_level()), use_container_width=True)
     if elapsed >= target_seconds:
         recorder.stop_stream()
@@ -87,7 +92,7 @@ def recorder_widget(key: str, target_seconds: float, sample_rate: int = TARGET_S
         return captured
 
     if not st.session_state.get(rec_key, False):
-        st.caption(f"Records up to {target_seconds:.0f} seconds, then stops automatically.")
+        st.caption("Speak naturally until the recording stops automatically.")
         if st.button("●  Record voice", key=f"{key}_start", type="primary", use_container_width=True):
             index = st.session_state.get("va_device_index")
             recorder.device_index = index

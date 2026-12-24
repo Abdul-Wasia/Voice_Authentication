@@ -1,247 +1,117 @@
-"""Global styling and small layout helpers for a modern, responsive interface."""
+"""Shared visual language for the voice-authentication workspace."""
 
-from __future__ import annotations
+from html import escape
+from urllib.parse import quote
 
 import streamlit as st
 
-PRIMARY = "#2563eb"
-PRIMARY_DARK = "#1d4ed8"
 
-_CSS = f"""
+_CSS = """
 <style>
-    .stApp {{
-        background: radial-gradient(1100px 520px at 50% -12%, #eaf1ff 0%, #f6f8fc 46%, #f6f8fc 100%);
-    }}
-    .block-container {{
-        padding-top: 1.4rem;
-        padding-bottom: 2rem;
-        max-width: 1120px;
-    }}
-
-    /* Compact vertical rhythm so pages fit without endless scrolling. */
-    div[data-testid="stVerticalBlock"] {{ gap: 0.55rem; }}
-    div[data-testid="stForm"] {{ border: none; padding: 0.5rem 0.6rem; }}
-    div[data-testid="stTextInput"],
-    div[data-testid="stNumberInput"],
-    div[data-testid="stSelectbox"],
-    div[data-testid="stSelectSlider"],
-    div[data-testid="stRadio"] {{ margin-bottom: -0.15rem; }}
-    div[data-testid="stTextInput"] label p,
-    div[data-testid="stNumberInput"] label p,
-    div[data-testid="stSelectbox"] label p,
-    div[data-testid="stRadio"] label p {{ margin-bottom: 0.15rem; font-size: 0.84rem; }}
-
-    /* Force readable dark text even if the active Streamlit theme is dark. */
-    html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {{
-        color: #0f172a;
-        color-scheme: light;
-    }}
-    .stApp p, .stApp span, .stApp label, .stApp li, .stApp small,
-    .stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5, .stApp h6,
-    .stApp strong, .stApp em,
-    [data-testid="stMarkdownContainer"] *,
-    [data-testid="stWidgetLabel"] * {{
-        color: #0f172a !important;
-    }}
-    div[data-testid="stTextInput"] input,
-    div[data-testid="stNumberInput"] input,
-    div[data-testid="stSelectbox"] div,
-    div[data-baseweb="select"] * {{
-        color: #0f172a !important;
-    }}
-    div[data-testid="stTextInput"] input::placeholder {{
-        color: #94a3b8 !important;
-    }}
-    .stButton > button[kind="primary"],
-    .stButton > button[kind="primary"] * {{
-        color: #ffffff !important;
-    }}
-    .va-chip {{ color: {PRIMARY_DARK} !important; }}
-    .va-pill-ok {{ color: #067647 !important; }}
-    .va-pill-warn {{ color: #b45309 !important; }}
-    .va-pill-off {{ color: #b42318 !important; }}
-
-    /* Hero */
-    .va-hero {{
-        text-align: center;
-        margin: 0.1rem auto 0.7rem auto;
-        max-width: 720px;
-    }}
-    .va-hero h1 {{
-        font-size: 1.8rem;
-        font-weight: 800;
-        letter-spacing: -0.02em;
-        color: #0f172a !important;
-        margin-bottom: 0.2rem;
-    }}
-    .va-hero p {{
-        color: #52607a !important;
-        font-size: 0.98rem;
-        margin: 0;
-    }}
-
-    /* Card */
-    div[data-testid="stVerticalBlockBorderWrapper"] {{
-        background: #ffffff;
-        border: 1px solid #e6eaf2 !important;
-        border-radius: 18px;
-        box-shadow: 0 14px 38px rgba(15, 23, 42, 0.08);
-        padding: 1rem 1.2rem 0.9rem 1.2rem;
-    }}
-
-    .va-chip {{
-        display: inline-block;
-        background: #eef4ff;
-        color: {PRIMARY_DARK};
-        border-radius: 999px;
-        padding: 0.16rem 0.68rem;
-        font-size: 0.76rem;
-        font-weight: 700;
-        margin-bottom: 0.5rem;
-    }}
-    .va-helper {{
-        color: #5b6b86 !important;
-        font-size: 0.9rem;
-        margin: 0.15rem 0 0.6rem 0;
-    }}
-    .va-code {{
-        background: #f1f5ff;
-        border: 1px dashed {PRIMARY};
-        color: {PRIMARY_DARK} !important;
-        border-radius: 12px;
-        padding: 0.5rem 0.8rem;
-        font-size: 1.05rem;
-        text-align: center;
-        margin: 0.1rem 0 0.4rem 0;
-    }}
-    .va-muted {{ color: #64748b; font-size: 0.86rem; }}
-
-    /* Buttons: keep labels on one line so they never stack vertically */
-    div[data-testid="stButton"] button,
-    div[data-testid="stFormSubmitButton"] button,
-    div[data-testid="stDownloadButton"] button,
-    div[data-testid="stLinkButton"] a {{
-        padding: 0.42rem 0.55rem;
-        border-radius: 12px;
-    }}
-    div[data-testid="stButton"] button p,
-    div[data-testid="stFormSubmitButton"] button p,
-    div[data-testid="stDownloadButton"] button p,
-    div[data-testid="stLinkButton"] a p {{
-        white-space: nowrap;
-        font-size: 0.88rem;
-        font-weight: 600;
-        line-height: 1.2;
-    }}
-
-    /* Inputs: slightly larger and equal height (password toggle aligned) */
-    div[data-testid="stTextInput"] div[data-baseweb="input"],
-    div[data-testid="stNumberInput"] div[data-baseweb="input"],
-    div[data-testid="stSelectbox"] div[data-baseweb="select"] > div {{
-        min-height: 3.1rem;
-        border-radius: 13px;
-    }}
-    div[data-testid="stTextInput"] input,
-    div[data-testid="stNumberInput"] input {{
-        font-size: 1rem;
-        padding-top: 0.35rem;
-        padding-bottom: 0.35rem;
-        padding-left: 0.35rem;
-        padding-right: 0.35rem;
-        letter-spacing: 0.01em;
-    }}
-
-    /* Role / mode selectors as compact horizontal pills */
-    div[data-testid="stRadio"] > div[role="radiogroup"] {{
-        display: flex !important;
-        flex-direction: row !important;
-        flex-wrap: wrap;
-        gap: 0.3rem;
-        background: #eef2f9;
-        padding: 0.24rem;
-        border-radius: 13px;
-        width: fit-content;
-    }}
-    div[data-testid="stRadio"] > div[role="radiogroup"] > label {{
-        border-radius: 10px;
-        padding: 0.3rem 0.85rem;
-        margin: 0;
-        transition: background 0.15s ease;
-    }}
-    div[data-testid="stRadio"] > div[role="radiogroup"] > label:hover {{
-        background: #e2e8f0;
-    }}
-
-    /* Tabs */
-    .stTabs [data-baseweb="tab-list"] {{ gap: 0.35rem; }}
-    .stTabs [data-baseweb="tab"] {{
-        border-radius: 10px 10px 0 0;
-        padding: 0.45rem 0.9rem;
-    }}
-
-    /* Buttons */
-    .stButton > button {{
-        border-radius: 12px;
-        font-weight: 600;
-        padding: 0.55rem 1rem;
-    }}
-    .stButton > button[kind="primary"] {{
-        background: {PRIMARY};
-        border: 1px solid {PRIMARY};
-        color: #ffffff;
-    }}
-    .stButton > button[kind="primary"]:hover {{
-        background: {PRIMARY_DARK};
-        border: 1px solid {PRIMARY_DARK};
-    }}
-
-    /* Inputs */
-    div[data-testid="stTextInput"] input,
-    div[data-testid="stNumberInput"] input {{
-        border-radius: 12px;
-    }}
-
-    section[data-testid="stSidebar"] {{
-        background: #ffffff;
-        border-right: 1px solid #eef1f6;
-    }}
-
-    .va-pill {{
-        display: inline-block; padding: 0.15rem 0.6rem; border-radius: 999px;
-        font-size: 0.75rem; font-weight: 600;
-    }}
-    .va-pill-ok {{ background: #e7f7ee; color: #067647; }}
-    .va-pill-warn {{ background: #fff4e5; color: #b45309; }}
-    .va-pill-off {{ background: #fdecec; color: #b42318; }}
+.block-container {max-width: 1120px; padding-top: 4.25rem; padding-bottom: 3rem;}
+.va-signal-field {position: fixed; inset: 0; overflow: hidden; pointer-events: none;
+  user-select: none; z-index: 0; color: #16756a;}
+.va-signal-field svg {position: absolute; top: -4rem; width: 2.8rem; height: 2.8rem;
+  opacity: .32; fill: #e2f3ed; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; stroke-linejoin: round;
+  animation: va-signal-fall var(--period) linear var(--delay) infinite;}
+.va-signal-field svg:nth-child(odd) {left: var(--edge);}
+.va-signal-field svg:nth-child(even) {right: var(--edge);}
+@keyframes va-signal-fall {
+  from {transform: translateY(0) rotate(-7deg);}
+  to {transform: translateY(calc(100vh + 5rem)) rotate(7deg);}
+}
+@media (max-width: 900px) {
+  .va-signal-field svg {width: 1.35rem; height: 1.35rem; --edge: 0% !important; opacity: .18;}
+  .va-signal-field svg:nth-child(n+5) {display: none;}
+}
+@media (prefers-reduced-motion: reduce) {.va-signal-field {display: none;}}
+.va-hero {position: relative; isolation: isolate; overflow: hidden; border-radius: 20px;
+  padding: clamp(1.4rem, 4vw, 2.5rem); background: linear-gradient(115deg,#102d36,#124f55);}
+.va-hero::after {content: ''; position: absolute; z-index: -1; inset: 0 0 0 55%;
+  background: repeating-radial-gradient(ellipse at 110% 120%,transparent 0 12px,#88e3cf24 13px 14px,transparent 15px 24px);}
+.va-hero small {color: #9be8d6; font-weight: 700; letter-spacing: .16em; font-size: .72rem;}
+.va-hero h1 {color: white; letter-spacing: -.045em; line-height: 1.1;
+  font-size: clamp(1.9rem,5vw,3.1rem); padding: .6rem 0 .5rem; overflow-wrap: anywhere;}
+.va-hero p {color: #deefec; margin: 0; max-width: 62ch;}
+div[data-testid="stVerticalBlockBorderWrapper"]:has(> div > div > [data-testid="stVerticalBlock"]) {border-radius: 16px;}
+div[data-testid="stForm"] {background: white; border-radius: 14px;}
+[data-testid="stMetric"] {background: white; border: 1px solid #cddedc; border-radius: 14px; padding: .8rem 1rem;}
+.va-chip,.va-pill {display: inline-block; padding: .22rem .7rem; border-radius: 20px;
+  font-weight: 650; font-size: .8rem; color: #14584f; background: #daf3ec;}
+.va-pill-off {color:#902c30; background:#ffe9e8;} .va-pill-warn {color:#745019; background:#fff1cf;}
+.va-helper {color:#425d61;} .va-code {border-left: 3px solid #157769; padding: .75rem; background:#eaf7f3;}
+section[data-testid="stSidebar"] {background: #fff; border-right: 1px solid #d2dfdd;}
+@media (max-width:640px) {.block-container {padding-left: 1rem; padding-right: 1rem;}}
 </style>
 """
 
 
-def inject_global_styles() -> None:
-    st.markdown(_CSS, unsafe_allow_html=True)
+# Oscilloscope traces and a frequency spectrum, drawn locally without icon fonts.
+_TRACES = (
+    'M5 20 Q9 5 14 20 T24 20 T34 20',
+    'M5 25 H10 V14 H18 V25 H25 V14 H34',
+    'M7 26 V22 M12 26 V17 M17 26 V10 M22 26 V14 M27 26 V20 M32 26 V23',
+    'M5 25 H16 L19 10 L22 25 H34',
+)
+
+
+def _signal_field() -> str:
+    tiles = []
+    for i, (edge, period, delay) in enumerate(((2, 24, -7), (5, 28, -16), (7, 31, -23),
+                                               (2, 26, -3), (4, 29, -14), (8, 33, -28))):
+        tiles.append(f'<svg viewBox="0 0 40 40" focusable="false" style="--edge:{edge}%;'
+                     f'--period:{period}s;--delay:{delay}s"><rect x="1" y="4" width="38" '
+                     f'height="31" rx="7"/><path fill="none" d="{_TRACES[i % 4]}"/></svg>')
+    return '<div class="va-signal-field" aria-hidden="true">' + ''.join(tiles) + '</div>'
+
+
+def inject_global_styles(show_sidebar: bool = True) -> None:
+    if show_sidebar:
+        st.markdown(_CSS + _signal_field(), unsafe_allow_html=True)
+        return
+
+    # Anchor the landing decorations to the app viewport, outside the narrow
+    # Markdown container that holds the access form.
+    badges = []
+    for i, (trace, label) in enumerate(zip(_TRACES, ("SINE", "PULSE", "SPECTRUM", "IMPULSE"))):
+        badges.append(f'<g transform="translate({(8, 68, 24, 56)[i]} {i * 114 + 8})">'
+                      '<rect width="70" height="54" rx="10" fill="#e6f4ee" stroke="#9acfc3"/>'
+                      f'<path transform="translate(15 0)" d="{trace}" fill="none" stroke="#267568" stroke-width="2"/>'
+                      f'<text x="35" y="44" text-anchor="middle" font-family="monospace" font-size="9" fill="#275d56">{label}</text></g>')
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 148 456">' + ''.join(badges) + '</svg>'
+    landing = """<style>
+    .block-container {max-width: 810px;}
+    section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"] {display:none;}
+    @media (min-width: 850px) {
+      .stApp::before, .stApp::after {content: ''; position: fixed; top: 0; bottom: 0;
+        width: min(148px, calc((100vw - 760px)/2)); pointer-events: none; z-index: 2;
+        background-image: url('data:image/svg+xml,SVG_TILE'); background-size: 100% 456px;
+        background-repeat: repeat-y; animation: va-flow 22s linear infinite;}
+      .stApp::before {left: max(0px, calc((100vw - 1100px)/4));}
+      .stApp::after {right: max(0px, calc((100vw - 1100px)/4)); animation-delay: -10s;}
+    }
+    @keyframes va-flow {from {background-position: center 0;} to {background-position: center 456px;}}
+    @media (prefers-reduced-motion: reduce) {.stApp::before, .stApp::after {animation: none;}}
+    </style>"""
+    st.markdown(_CSS + landing.replace('SVG_TILE', quote(svg, safe='')), unsafe_allow_html=True)
 
 
 def hero(title: str, subtitle: str) -> None:
-    st.markdown(
-        f'<div class="va-hero"><h1>{title}</h1><p>{subtitle}</p></div>',
-        unsafe_allow_html=True,
-    )
+    st.markdown(f'<div class="va-hero"><small>SIGNALS &amp; SYSTEMS LAB</small>'
+                f'<h1>{escape(title)}</h1><p>{escape(subtitle)}</p></div>', unsafe_allow_html=True)
 
 
 def helper(text: str) -> None:
-    st.markdown(f'<div class="va-helper">{text}</div>', unsafe_allow_html=True)
+    st.markdown(f'<p class="va-helper">{escape(text)}</p>', unsafe_allow_html=True)
 
 
 def chip(text: str) -> None:
-    st.markdown(f'<span class="va-chip">{text}</span>', unsafe_allow_html=True)
+    st.markdown(f'<span class="va-chip">{escape(text)}</span>', unsafe_allow_html=True)
 
 
 def status_pill(status: str) -> str:
     lowered = status.lower()
-    if lowered.startswith("available"):
-        css = "va-pill-ok"
-    elif "unavailable" in lowered or "not available" in lowered:
-        css = "va-pill-off"
-    else:
-        css = "va-pill-warn"
-    return f'<span class="va-pill {css}">{status}</span>'
+    variant = ('ok' if lowered.startswith('available') else 'off'
+               if 'unavailable' in lowered or 'not available' in lowered else 'warn')
+    return f'<span class="va-pill va-pill-{variant}">{escape(status)}</span>'

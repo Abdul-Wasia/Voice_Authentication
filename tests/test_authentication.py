@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from authentication.registration import RegistrationManager
 from authentication.login import LoginManager
@@ -43,6 +44,62 @@ def test_registration_creates_user_folder(tmp_path):
     assert metadata["noise_reduction_prop_decrease"] == 0.3
 
 
+def test_registration_uses_admin_selected_model(tmp_path):
+    db = DatabaseManager(db_path=tmp_path / "voice_auth.db")
+    db.set_app_setting("default_voice_model", "mfcc_svm")
+    manager = RegistrationManager(root_dir=tmp_path / "voice_profiles", db_manager=db)
+
+    result = manager.register_user(
+        user_id="user_selected",
+        name="Selected Model User",
+        sample_count=3,
+        duration=1.5,
+        password="password123",
+        recording_factory=_synthetic_recording,
+    )
+
+    user = db.get_user_by_id("user_selected")
+    assert user["default_model"] == "mfcc_svm"
+    assert (Path(result["folder_path"]) / "profiles" / "svm" / "svm_model.pkl").exists()
+
+
+def test_login_prefers_stronger_embedding_over_saved_mfcc(tmp_path, monkeypatch):
+    profile_dir = tmp_path / "profile"
+    profile_dir.mkdir()
+    (profile_dir / "user_profile.json").write_text(
+        json.dumps(
+            {
+                "reference_centroid": [1.0, 0.0],
+                "reference_embeddings": {"resemblyzer": [1.0] * 256},
+            }
+        ),
+        encoding="utf-8",
+    )
+    login = LoginManager(db_manager=DatabaseManager(db_path=tmp_path / "voice_auth.db"))
+    monkeypatch.setattr(login.verifier, "model_available", lambda _name: True)
+
+    assert login._select_model(profile_dir, "mfcc_cosine") == "resemblyzer"
+
+
+def test_registration_rejects_unavailable_admin_model(tmp_path, monkeypatch):
+    db = DatabaseManager(db_path=tmp_path / "voice_auth.db")
+    db.set_app_setting("default_voice_model", "resemblyzer")
+    manager = RegistrationManager(root_dir=tmp_path / "voice_profiles", db_manager=db)
+    monkeypatch.setattr(
+        "authentication.registration.SpeakerVerifier.model_available",
+        staticmethod(lambda _name: False),
+    )
+
+    with pytest.raises(ValueError, match="not available"):
+        manager.register_user(
+            user_id="user_unavailable",
+            name="Unavailable Model User",
+            sample_count=3,
+            duration=1.5,
+            recording_factory=_synthetic_recording,
+        )
+
+
 def test_legacy_profile_keeps_its_noise_reduction_setting(tmp_path):
     profile_dir = tmp_path / "legacy_profile"
     profile_dir.mkdir()
@@ -57,6 +114,58 @@ def test_login_rejects_unknown_user():
     login = LoginManager(db)
     result = login.authenticate(user_id="user_missing", audio=np.ones(1600, dtype=np.float32), threshold=0.75)
     assert result["authenticated"] is False
+
+
+def test_login_does_not_report_a_score_without_a_voice_profile(tmp_path):
+    db = DatabaseManager(db_path=tmp_path / "voice_auth.db")
+    db.create_user(
+        "user_without_profile",
+        "User Without Profile",
+        "missing",
+        str(tmp_path / "missing_profile"),
+    )
+    login = LoginManager(db)
+
+    result = login.authenticate_voice_only("user_without_profile", audio=np.ones(1600, dtype=np.float32))
+
+    assert result["authenticated"] is False
+    assert result["score"] is None
+    assert "voice profile is unavailable" in result["reason"]
+
+
+def test_unavailable_pretrained_model_returns_friendly_reason(tmp_path, monkeypatch):
+    profile_dir = tmp_path / "voice_profiles" / "user_model_user"
+    profile_dir.mkdir(parents=True)
+    (profile_dir / "user_profile.json").write_text("{}", encoding="utf-8")
+    db = DatabaseManager(db_path=tmp_path / "voice_auth.db")
+    db.create_user("user_model", "Model User", profile_dir.name, str(profile_dir))
+    login = LoginManager(db)
+
+    class PassThroughNoiseReducer:
+        def reduce_noise(self, audio, _sample_rate):
+            return audio
+
+    def unavailable_embed(*_args):
+        raise RuntimeError("Model 'resemblyzer' is not available in this environment.")
+
+    monkeypatch.setattr(login, "_select_model", lambda _profile_dir, _requested: "resemblyzer")
+    monkeypatch.setattr(login.verifier, "model_available", lambda _model_name: True)
+    monkeypatch.setattr(
+        login.preprocessor, "preprocess_audio", lambda audio, *_args: audio
+    )
+    monkeypatch.setattr(
+        login, "_noise_reducer_for_profile", lambda _profile_dir: PassThroughNoiseReducer()
+    )
+    monkeypatch.setattr(login.verifier, "embed", unavailable_embed)
+
+    result = login.authenticate_voice_only(
+        "user_model", audio=np.ones(1600, dtype=np.float32)
+    )
+
+    assert result["score"] is None
+    assert "temporarily unavailable" in result["reason"]
+    assert "resemblyzer" not in result["reason"]
+    assert "environment" not in result["reason"]
 
 
 def _register_user(tmp_path, password="password123"):
@@ -119,6 +228,23 @@ def test_login_rejects_impostor_voice(tmp_path):
     ).astype(np.float32)
     result = login.authenticate(user_id="user_001", password="password123", audio=impostor)
     assert result["authenticated"] is False
+    assert result["score"] is not None
+
+
+def test_saved_policy_controls_next_voice_check(tmp_path, monkeypatch):
+    from authentication.threshold import set_threshold_percent
+
+    manager = _register_user(tmp_path)
+    login = LoginManager(manager.db)
+    admin_db = DatabaseManager(db_path=tmp_path / "voice_auth.db")
+    audio, _ = _synthetic_recording(1, 1.5)
+    monkeypatch.setattr(login, "_select_model", lambda *_: "mfcc_cosine")
+    monkeypatch.setattr(login.verifier, "cosine_similarity", lambda *_: 0.82)
+    for percent, expected in [(85, False), (82, True)]:
+        set_threshold_percent(admin_db, percent)
+        result = login.authenticate_voice_only("user_001", audio=audio)
+        assert result["threshold"] == percent / 100
+        assert result["authenticated"] is expected
 
 
 def test_registration_auto_selects_strong_model(tmp_path):

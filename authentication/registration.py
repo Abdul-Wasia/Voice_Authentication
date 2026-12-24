@@ -61,8 +61,12 @@ class RegistrationManager:
         return folder_path
 
     def _resolve_default_model(self, requested: str | None, verifier: SpeakerVerifier) -> str:
-        """Return the strongest speaker model available in this environment."""
+        """Validate an explicit model or choose the strongest cached model by default."""
         if requested and requested not in {"auto", "default"}:
+            if requested not in IMPLEMENTED_MODELS:
+                raise ValueError(f"Unsupported voice model: {requested}")
+            if requested in {"ecapa_tdnn", "resemblyzer"} and not verifier.model_available(requested):
+                raise ValueError(f"The selected voice model '{requested}' is not available.")
             return requested
         for name in ("resemblyzer", "ecapa_tdnn"):
             if verifier.model_available(name):
@@ -93,7 +97,9 @@ class RegistrationManager:
         if existing:
             raise ValueError(f"User ID '{user_id}' already exists.")
 
-        verifier = SpeakerVerifier(threshold=0.75)
+        if default_model is None:
+            default_model = self.db.get_app_setting("default_voice_model")
+        verifier = SpeakerVerifier()
         default_model = self._resolve_default_model(default_model, verifier)
 
         folder_path = self.create_user_folder(user_id, name)
@@ -155,7 +161,7 @@ class RegistrationManager:
         ):
             (folder_path / subfolder).mkdir(parents=True, exist_ok=True)
 
-        resolved_model = self._resolve_default_model(user.get("default_model"), SpeakerVerifier(threshold=0.75))
+        resolved_model = self._resolve_default_model(user.get("default_model"), SpeakerVerifier())
         metadata, centroid, reference_embeddings = self._build_voice_profile(
             folder_path=folder_path,
             user_id=user_id,
@@ -190,7 +196,7 @@ class RegistrationManager:
         recorder = AudioRecorder(sample_rate=16000)
         noise_reducer = NoiseReducer(stationary=False)
         mfcc_extractor = MFCCExtractor(n_mfcc=20)
-        verifier = SpeakerVerifier(threshold=0.75)
+        verifier = SpeakerVerifier()
 
         models_status = verifier.cached_model_status()
         embedders = {}
@@ -217,7 +223,7 @@ class RegistrationManager:
 
             for model_name, embedder in embedders.items():
                 try:
-                    vector = embedder.embed(denoised, sample_rate)
+                    vector = embedder.embed(np.asarray(audio, dtype=np.float32), sample_rate)
                     pretrained_vectors[model_name].append(vector)
                     np.save(folder_path / "profiles" / model_name / f"voice_{index:02d}.npy", vector)
                 except Exception:
@@ -226,6 +232,12 @@ class RegistrationManager:
         svm_model = verifier.build_svm_model(feature_vectors)
         if svm_model is not None:
             verifier.save_svm_model(svm_model, folder_path / "profiles" / "svm" / "svm_model.pkl")
+        elif default_model == "mfcc_svm":
+            raise RuntimeError("MFCC + SVM could not be trained for this voice profile.")
+
+        if default_model in pretrained_vectors and len(pretrained_vectors[default_model]) != sample_count:
+            reason = models_status.get(default_model, "embedding failed during enrollment")
+            raise RuntimeError(f"The selected voice model '{default_model}' could not enroll this profile: {reason}")
 
         centroid = np.mean(np.vstack(feature_vectors), axis=0)
         reference_embeddings: Dict[str, Any] = {"mfcc_cosine": centroid.astype(float).tolist()}
@@ -247,6 +259,7 @@ class RegistrationManager:
             "noise_reduction_prop_decrease": noise_reducer.prop_decrease,
             "reference_centroid": centroid.astype(float).tolist(),
             "reference_embeddings": reference_embeddings,
+            "reference_source": "raw",
             "default_model": default_model,
         }
         with open(folder_path / "user_profile.json", "w", encoding="utf-8") as profile_file:

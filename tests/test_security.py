@@ -5,23 +5,25 @@ from authentication.session import AuthError, SessionManager
 from database.database import DatabaseManager
 
 
-def test_rate_limit_blocks_after_threshold(tmp_path):
+def test_unlimited_login_attempts_without_lockout_or_cooldown(tmp_path):
     db = DatabaseManager(db_path=tmp_path / "rate.db")
     security = SecurityManager(db, max_failed_attempts=3, window_minutes=10)
-    for _ in range(3):
+    for _ in range(10):
         security.record_attempt("bob", "user", False, "bad_password")
-    assert security.check_rate_limit("bob", "user")["allowed"] is False
-    assert security.check_rate_limit("alice", "user")["allowed"] is True
-
-
-def test_successful_login_resets_identifier_window(tmp_path):
-    db = DatabaseManager(db_path=tmp_path / "reset.db")
-    security = SecurityManager(db, max_failed_attempts=2, window_minutes=10)
-    security.record_attempt("bob", "user", False, "bad_password")
-    security.record_attempt("bob", "user", False, "bad_password")
-    assert security.check_rate_limit("bob", "user")["allowed"] is False
-    # Failures outside the window are ignored.
+    assert db.count_recent_failures("bob", "user", window_minutes=10) == 10
+    result = security.check_rate_limit("bob", "user")
+    assert result["allowed"] is True
     assert security.check_rate_limit("carol", "admin")["allowed"] is True
+
+
+def test_immediate_retry_allowed_after_voice_or_password_failure(tmp_path):
+    db = DatabaseManager(db_path=tmp_path / "cooldown.db")
+    security = SecurityManager(db, max_failed_attempts=5, window_minutes=10)
+    security.record_attempt("bob", "user", False, "voice_mismatch")
+    security.record_attempt("bob", "admin", False, "bad_credentials")
+
+    assert security.check_rate_limit("bob", "user")["allowed"] is True
+    assert security.check_rate_limit("bob", "admin")["allowed"] is True
 
 
 def test_session_role_guard(tmp_path):

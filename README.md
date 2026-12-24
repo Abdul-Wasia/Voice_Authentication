@@ -1,7 +1,8 @@
+
 # Voice-Based Authentication System
 
-> **Semester Project — Signals & Systems (S&S) Laboratory**  
-> **B.E. Computer Science & Engineering — VII Semester**  
+> **Semester Project — Signals & Systems (S&S) Laboratory**
+> **B.E. Computer Science & Engineering — VII Semester**
 > **Course Instructor: Sir Engr. Asif Ali**
 
 ## From a voice signal to a verified speaker
@@ -21,16 +22,16 @@ Build a voice-authentication workflow that demonstrates the journey from
 recorded audio to a speaker-verification decision, while considering background
 noise and other conditions that can affect a recording.
 
-| Signals & Systems concept | Where it appears in this project |
-| --- | --- |
-| Signal acquisition | Microphone recording as digital audio (`audio/recorder.py`) |
-| Sampling and resampling | Audio is standardized to the model's sample rate (`audio/preprocessing.py`) |
-| Mono conversion | Multi-channel recordings are combined for processing (`audio/preprocessing.py`) |
-| Silence trimming and amplitude normalization | Input preparation before feature extraction (`audio/preprocessing.py`) |
-| Time-frequency and cepstral features | MFCC extraction and statistical pooling (`models/feature_extraction.py`) |
-| Noise reduction | Conservative spectral noise reduction (`audio/noise_reduction.py`) |
-| Similarity and classification | Cosine comparison, SVM fallback, and speaker embeddings (`models/speaker_verification.py`) |
-| Decision threshold | Per-model score thresholds determine whether a voice matches |
+| Signals & Systems concept                    | Where it appears in this project                                                             |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| Signal acquisition                           | Microphone recording as digital audio (`audio/recorder.py`)                                |
+| Sampling and resampling                      | Audio is standardized to the model's sample rate (`audio/preprocessing.py`)                |
+| Mono conversion                              | Multi-channel recordings are combined for processing (`audio/preprocessing.py`)            |
+| Silence trimming and amplitude normalization | Input preparation before feature extraction (`audio/preprocessing.py`)                     |
+| Time-frequency and cepstral features         | MFCC extraction and statistical pooling (`models/feature_extraction.py`)                   |
+| Noise reduction                              | Conservative spectral noise reduction (`audio/noise_reduction.py`)                         |
+| Similarity and classification                | Cosine comparison, SVM fallback, and speaker embeddings (`models/speaker_verification.py`) |
+| Decision threshold                           | The saved system-wide threshold determines whether a login voice score passes                                 |
 
 ## Signal-processing and authentication flow
 
@@ -50,7 +51,7 @@ MFCC features or speaker embedding
 Compare with enrolled voice reference
         │
         ▼
-Model-specific threshold → voice match / no match
+Saved login threshold → voice match / no match
         │
         ▼
 Password check + voice check → authentication result
@@ -68,16 +69,28 @@ environmental influence, and results may vary across microphones and rooms.
 Newly enrolled profiles use a conservative noise-reduction strength. Existing
 profiles retain the setting used when their reference was created, so login
 processing remains compatible with enrollment; re-enroll to adopt the newer
-setting. There is no SNR quality gate or guaranteed noise-proof mode.
+setting. The default quality check requires at least one second of detected speech and a spectral-flatness estimate of at least 5 dB. This heuristic cannot guarantee clean speech or measure the true signal-to-noise ratio.
 
 ## Verification models
 
 - **Resemblyzer** and **ECAPA-TDNN** provide pretrained speaker embeddings when
   their weights are available.
 - **MFCC + cosine** and **MFCC + SVM** are available as fallback approaches.
-- Login prefers the strongest available model with a usable reference.
-- Model-specific thresholds are used. Raw MFCC is a weaker speaker
-  representation and is not equivalent to a dedicated speaker embedding.
+- An administrator can set the default model for new accounts in **Models &
+  Performance**. Only available models can be selected.
+- New accounts are enrolled with the saved model. At login, an available
+  Resemblyzer/ECAPA embedding is preferred over raw MFCC, because raw MFCC is
+  not discriminative enough to safely separate speakers.
+- **Models & Performance** compares recorded voice-verification success rates
+  by model and can export the aggregate results as CSV. These rates are not
+  accuracy measurements because login history has no independent ground-truth
+  speaker labels.
+- The default minimum voice match score is **80%**. Administrators can change it in
+  **Admin Dashboard → Voice match policy → Save threshold**. The saved minimum applies
+  to all models on the next voice check, including for already enrolled users.
+  When a score is available, the login screen shows it alongside the required threshold.
+  Raw MFCC is a weaker speaker representation and is not equivalent to a
+  dedicated speaker embedding.
 
 ECAPA-TDNN may require a one-time model-weights download. The app reports model
 availability rather than silently claiming that an unavailable model was used.
@@ -89,8 +102,8 @@ availability rather than silently claiming that an unavailable model was used.
   has been set.
 - Voice enrollment and re-enrollment with multiple samples.
 - Login-attempt history and administrative user management.
-- Salted bcrypt password hashes, server-side sessions, and brute-force
-  throttling.
+- Salted bcrypt password hashes and server-side sessions (login attempts are
+  recorded without cooldowns or lockouts so users can retry freely).
 - Local SQLite storage by default.
 
 ## Requirements
@@ -102,36 +115,29 @@ availability rather than silently claiming that an unavailable model was used.
 
 ## Run the project on Windows
 
-Open PowerShell in the project folder:
+Open PowerShell in the folder containing `app.py`.
 
-```powershell
-cd "E:\University\BE-CSE Vll\S&S lab\Voice_Authtication"
-```
-
-Create and activate a virtual environment if you do not already have one:
+Create the project virtual environment if you do not already have one. The
+`python app.py` launcher automatically uses this environment when it exists:
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
 ```
 
 Install dependencies and start the application:
 
 ```powershell
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-python app.py
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe app.py
 ```
 
 Open the local Streamlit URL printed in the terminal, usually
 `http://localhost:8501`.
 
-If PowerShell does not allow environment activation, run the virtual environment
-Python directly:
+To pass Streamlit options directly (for example, to select a different port):
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe app.py
+.\.venv\Scripts\python.exe -m streamlit run app.py --server.port 8502
 ```
 
 ### Create the first administrator
@@ -139,7 +145,7 @@ Python directly:
 There is no default administrator account. Create one from a second terminal:
 
 ```powershell
-python scripts\create_admin.py
+.\.venv\Scripts\python.exe scripts\create_admin.py
 ```
 
 The script prompts for credentials. For non-interactive setup, set the
@@ -148,14 +154,16 @@ environment variables first:
 ```powershell
 $env:VOICE_AUTH_ADMIN_ID="admin"
 $env:VOICE_AUTH_ADMIN_PASSWORD="choose-a-strong-password"
-python scripts\create_admin.py
+.\.venv\Scripts\python.exe scripts\create_admin.py
 ```
 
 You can set `VOICE_AUTH_DB` to use a different database path.
 
 ## User flow
 
-1. Create an account with a name and password.
+The recorder uses the microphone attached to the computer running Streamlit.
+
+1. Select **Create account** and enter a name and password.
 2. Enroll a voice profile using multiple recordings in a reasonably quiet
    environment.
 3. Sign in with the assigned User ID, password, and a new voice recording.

@@ -23,23 +23,16 @@ class SecurityManager:
         db_manager: DatabaseManager | None = None,
         max_failed_attempts: int = 5,
         window_minutes: int = 10,
+        cooldown_seconds: int = 30,
     ):
         self.db = db_manager or DatabaseManager()
         self.max_failed_attempts = max_failed_attempts
         self.window_minutes = window_minutes
+        self.cooldown_seconds = cooldown_seconds
 
     def check_rate_limit(self, identifier: str, role: str = "user") -> Dict[str, Any]:
         failures = self.db.count_recent_failures(identifier, role, window_minutes=self.window_minutes)
-        if failures >= self.max_failed_attempts:
-            return {
-                "allowed": False,
-                "reason": (
-                    f"Too many failed attempts. Please wait about {self.window_minutes} minutes "
-                    "before trying again."
-                ),
-                "failures": failures,
-            }
-        return {"allowed": True, "reason": "Within allowed retry window.", "failures": failures}
+        return {"allowed": True, "reason": "Rate limiting disabled.", "failures": failures}
 
     def record_attempt(self, identifier: str, role: str, success: bool, reason: str | None = None) -> None:
         self.db.record_login_attempt(identifier, role, success, reason)

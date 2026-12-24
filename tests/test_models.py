@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from models.speaker_verification import SpeakerVerifier
 
@@ -9,10 +10,40 @@ def test_mfcc_models_always_available():
 
 
 def test_per_model_thresholds_are_sane():
-    assert SpeakerVerifier.model_threshold("resemblyzer") == 0.80
-    assert SpeakerVerifier.model_threshold("ecapa_tdnn") == 0.30
-    # MFCC is a weak fallback and must be very strict.
-    assert SpeakerVerifier.model_threshold("mfcc_cosine") >= 0.9
+    for model_name in ("resemblyzer", "ecapa_tdnn", "mfcc_svm", "mfcc_cosine"):
+        assert SpeakerVerifier.model_threshold(model_name) == 0.80
+
+
+def test_cosine_models_apply_the_80_percent_threshold():
+    verifier = SpeakerVerifier()
+    sample = np.array([1.0, 0.0], dtype=np.float32)
+    reference = np.array([0.8, 0.6], dtype=np.float32)
+
+    mfcc = verifier.verify(sample, reference, "mfcc_cosine")
+    pretrained = verifier.verify(sample, reference, "resemblyzer")
+
+    assert np.isclose(mfcc["score"], 0.8)
+    assert np.isclose(pretrained["score"], 0.8)
+    assert mfcc["accepted"] is True
+    assert pretrained["accepted"] is True
+    assert mfcc["threshold"] == pretrained["threshold"] == 0.80
+
+
+@pytest.mark.parametrize("margin, accepted", [(0.6, True), (0.599, False)])
+def test_svm_model_applies_the_80_percent_threshold(margin, accepted):
+    class MockSvm:
+        def decision_function(self, _sample):
+            return np.array([margin])
+
+    decision = SpeakerVerifier().verify(
+        np.ones(40, dtype=np.float32),
+        np.ones(40, dtype=np.float32),
+        "mfcc_svm",
+        svm_model=MockSvm(),
+    )
+
+    assert decision["threshold"] == 0.80
+    assert decision["accepted"] is accepted
 
 
 def test_embedding_is_self_similar():
@@ -30,6 +61,20 @@ def test_pretrained_reference_mismatch_is_rejected():
     wrong = np.ones(40, dtype=np.float32)
     decision = verifier.verify(sample, wrong, "ecapa_tdnn")
     assert decision["accepted"] is False
+    assert decision["score"] is None
+
+
+def test_missing_svm_classifier_does_not_report_a_fake_score():
+    verifier = SpeakerVerifier(threshold=0.75)
+
+    decision = verifier.verify(
+        np.ones(40, dtype=np.float32),
+        np.ones(40, dtype=np.float32),
+        "mfcc_svm",
+    )
+
+    assert decision["accepted"] is False
+    assert decision["score"] is None
 
 
 def test_pretrained_rejects_different_voice():

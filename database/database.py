@@ -125,6 +125,14 @@ class DatabaseManager:
                 )
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS app_settings (
+                    setting_key TEXT PRIMARY KEY,
+                    setting_value TEXT NOT NULL
+                )
+                """
+            )
             self._migrate(conn)
             conn.commit()
 
@@ -147,6 +155,25 @@ class DatabaseManager:
 
     def connect(self):
         return sqlite3.connect(self.db_path)
+
+    def get_app_setting(self, key: str, default: str | None = None) -> str | None:
+        with sqlite3.connect(self.db_path) as conn:
+            row = conn.execute(
+                "SELECT setting_value FROM app_settings WHERE setting_key = ?", (key,)
+            ).fetchone()
+        return row[0] if row else default
+
+    def set_app_setting(self, key: str, value: str) -> None:
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute(
+                """
+                INSERT INTO app_settings (setting_key, setting_value)
+                VALUES (?, ?)
+                ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value
+                """,
+                (key, value),
+            )
+            conn.commit()
 
     @staticmethod
     def _rows_to_dicts(cursor, rows) -> List[Dict[str, Any]]:
@@ -300,7 +327,7 @@ class DatabaseManager:
         self,
         user_id: str,
         result: str,
-        score: float,
+        score: float | None,
         model_name: str,
         processing_time_ms: float,
         notes: str | None = None,
@@ -395,10 +422,27 @@ class DatabaseManager:
         with sqlite3.connect(self.db_path) as conn:
             return int(
                 conn.execute(
-                    "SELECT COUNT(*) FROM login_attempts WHERE identifier = ? AND role = ? AND success = 0 AND timestamp >= ?",
+                    """
+                    SELECT COUNT(*) FROM login_attempts
+                    WHERE identifier = ? AND role = ? AND success = 0
+                        AND timestamp >= ? AND (reason IS NULL OR reason != 'rate_limited')
+                    """,
                     (identifier, role, since),
                 ).fetchone()[0]
             )
+
+    def get_last_failed_attempt(self, identifier: str, role: str) -> str | None:
+        with sqlite3.connect(self.db_path) as conn:
+            row = conn.execute(
+                """
+                SELECT timestamp FROM login_attempts
+                WHERE identifier = ? AND role = ? AND success = 0
+                    AND (reason IS NULL OR reason != 'rate_limited')
+                ORDER BY timestamp DESC LIMIT 1
+                """,
+                (identifier, role),
+            ).fetchone()
+        return row[0] if row else None
 
     def recent_login_attempts(self, limit: int = 200) -> List[Dict[str, Any]]:
         with sqlite3.connect(self.db_path) as conn:

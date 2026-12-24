@@ -51,6 +51,16 @@ def test_user_password_and_admin_lifecycle(tmp_path):
     assert db.count_admins() == 1
 
 
+def test_app_settings_persist(tmp_path):
+    db_path = tmp_path / "settings.db"
+    db = DatabaseManager(db_path=db_path)
+    assert db.get_app_setting("default_voice_model") is None
+
+    db.set_app_setting("default_voice_model", "mfcc_svm")
+
+    assert DatabaseManager(db_path=db_path).get_app_setting("default_voice_model") == "mfcc_svm"
+
+
 def test_sessions_expire_and_revoke(tmp_path):
     db = DatabaseManager(db_path=tmp_path / "sessions.db")
     record = db.create_session("u1", "user", ttl_minutes=60)
@@ -65,3 +75,11 @@ def test_login_attempt_counting(tmp_path):
     db.record_login_attempt("bob", "user", False, "bad_password")
     db.record_login_attempt("bob", "user", True, "success")
     assert db.count_recent_failures("bob", "user", window_minutes=10) == 2
+
+
+def test_auth_history_allows_unavailable_similarity_score(tmp_path):
+    db = DatabaseManager(db_path=tmp_path / "auth_history.db")
+
+    db.save_auth_attempt("u1", "FAILURE", None, "mfcc_svm", 1.0)
+
+    assert db.get_auth_history()[0]["score"] is None

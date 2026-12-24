@@ -4,13 +4,28 @@ import os
 import subprocess
 import sys
 
-if __name__ == "__main__" and os.environ.get("VOICE_AUTH_STREAMLIT_APP") != "1":
-    env = os.environ.copy()
-    env["VOICE_AUTH_STREAMLIT_APP"] = "1"
+# Streamlit also executes this file as __main__. Check its context before
+# launching, while allowing bare Python to bootstrap the project environment.
+def _inside_streamlit() -> bool:
+    if "streamlit" not in sys.modules:
+        return False
+    from streamlit.runtime.scriptrunner import get_script_run_ctx
+    return get_script_run_ctx() is not None
+
+
+if __name__ == "__main__" and not _inside_streamlit():
+    project_root = os.path.dirname(os.path.abspath(__file__))
+    venv_python = os.path.join(project_root, ".venv", "Scripts", "python.exe")
     raise SystemExit(
         subprocess.call(
-            [sys.executable, "-m", "streamlit", "run", os.path.abspath(__file__)],
-            env=env,
+            [
+                venv_python if os.path.isfile(venv_python) else sys.executable,
+                "-m",
+                "streamlit",
+                "run",
+                os.path.abspath(__file__),
+            ],
+            cwd=project_root,
         )
     )
 
@@ -25,9 +40,9 @@ st.set_page_config(page_title="Voice Authentication System", page_icon="🎙️"
 
 db = DatabaseManager()
 session = SessionManager(db)
-inject_global_styles()
 
 record = session.get(st.session_state)
+inject_global_styles(show_sidebar=bool(record))
 
 if not record:
     render_landing(db, session)
@@ -36,8 +51,16 @@ if not record:
 role = record["role"]
 subject = record["subject_id"]
 
+if role == "user":
+    login_result = st.session_state.pop("voice_login_result", None)
+    if login_result:
+        st.success(
+            f"Voice match score: {login_result['score'] * 100:.1f}% "
+            f"(required ≥ {login_result['threshold'] * 100:.0f}%, {login_result['model']})"
+        )
+
 with st.sidebar:
-    st.markdown("## 🎙️ Voice Auth")
+    st.markdown("## Voice Auth")
     st.markdown(f"**{subject}**")
     st.caption("Administrator" if role == "admin" else "User session")
     if st.button("Log out", use_container_width=True):
